@@ -60,14 +60,14 @@ The Devices page shows the bridge for the end-devices network and one 802.1Q sub
 
 ### Firewall policy
 
-The firewall uses one zone per network. The servers zone rejects all input and forwarding, except traffic to the WAN, so a server can reach the internet but nothing else on the lab network.
+The firewall uses one zone per network. The servers zone rejects forwarding to anything but the WAN, and rejects input to the router except DNS and DHCP. A server can reach the internet but nothing on the end-devices network.
 
 ![OpenWRT firewall zones](../images/openwrt-firewall-zones.png)
 
-- The **servers VLAN cannot reach the router or the end-devices VLAN.** If a server is compromised, it has no path to the devices people actually use.
+- The **servers VLAN cannot reach the end-devices VLAN or the router's admin interfaces.** If a server is compromised, the router gives it no path to the devices people actually use. Tailscale traffic is controlled separately (see [host security](host-security.md#known-limitations)).
 - The **end-devices VLAN can reach the servers** to use the services and for administration.
 - Both networks reach the internet through NAT on the WAN interface.
-- Traffic to the router from the servers VLAN, including ICMP to `10.0.20.1`, is rejected by default and can be opened temporarily when troubleshooting.
+- The `Servers-DNS-DHCP` rule opens ports 53 and 67 on the router so servers can get an address and resolve names. Everything else from the servers VLAN to the router, including ping to `10.0.20.1`, is rejected and can be opened temporarily when troubleshooting.
 
 ## Installation notes
 
@@ -86,7 +86,7 @@ Relevant config excerpts: [`router/network.uci`](../router/network.uci), [`route
 | Laptop on end-devices VLAN gets a `10.0.1.x` DHCP lease | Pass |
 | Server on servers VLAN gets a `10.0.20.x` DHCP lease | Pass |
 | Both networks have internet access through the extender | Pass |
-| Servers VLAN cannot reach the router or end devices | Pass |
+| Servers VLAN cannot reach end devices or ping the router | Pass |
 | iperf3, router to media server | ~950 Mbit/s |
 | iperf3, laptop to media server | ~950 Mbit/s |
 
@@ -114,5 +114,6 @@ The legacy BIOS image would not appear as a boot option on this laptop's firmwar
 
 ## Related
 
+- [Switch configuration](switch-tl-sg108e.md)
 - [Router config exports](../router/)
 - [Main README](../README.md)

@@ -7,6 +7,8 @@ A self-hosted lab built for hands-on practice with Linux servers, containers, mo
 - Network segmentation with 802.1Q VLANs and an OpenWRT router-on-a-stick design
 - Containerized services managed with Docker Compose and Podman on Debian
 - Monitoring and alerting with Prometheus, Grafana, and Uptime Kuma
+- Container vulnerability scanning, prioritization, and patching with Trivy and Copacetic
+- Server configuration and SSH hardening with Ansible
 - Secure remote access with Tailscale
 - Troubleshooting and documenting real failures (see [Lessons Learned](#lessons-learned))
 
@@ -14,7 +16,15 @@ A self-hosted lab built for hands-on practice with Linux servers, containers, mo
 ## Documentation
 All located in 'docs/' folder for more in depth explanation/showcase of decisions made when building this homelab.
 
-- [docs/router-openwrt.md](docs/router-openwrt.md)
+| Document | Covers |
+|----------|--------|
+| [Router](docs/router-openwrt.md) | OpenWRT router-on-a-stick, firewall zones, DHCP |
+| [Switch](docs/switch-tl-sg108e.md) | 802.1Q VLANs, trunking, and PVIDs on the TL-SG108E |
+| [Media node](docs/media-node.md) | Why it's set up this way, and how each service is exposed |
+| [Monitoring node](docs/monitoring-node.md) | Why monitoring runs on separate hardware, and why Podman |
+| [Host security](docs/host-security.md) | SSH, UFW, CrowdSec, Tailscale, and backups |
+| [Container vulnerability management](docs/container-vulnerability-management.md) | Scanning, prioritizing, and patching images |
+| [Ansible](ansible/README.md) | Baseline and SSH hardening roles |
 
 ## Architecture
 
@@ -72,7 +82,7 @@ All inter-VLAN routing, DHCP, and firewalling happen on the OpenWRT router over 
 | VLAN | Name | Subnet | Members | Policy |
 |------|------|--------|---------|--------|
 | 10 | WAN | n/a | Extender uplink | Untagged to the extender port only |
-| 20 | Servers | 10.0.20.0/24 | Media node, monitoring node | Internet access; cannot reach the router or end devices |
+| 20 | Servers | 10.0.20.0/24 | Media node, monitoring node | Internet access; cannot reach end devices, and only DNS and DHCP on the router |
 | 1 | End devices | 10.0.1.0/24 | Laptop, access point clients, PS5 | Internet access; can reach servers as needed |
 
 ### Switch port map (TL-SG108E)
@@ -91,7 +101,7 @@ All inter-VLAN routing, DHCP, and firewalling happen on the OpenWRT router over 
 ### Router (OpenWRT)
 
 - **Design:** router-on-a-stick. One USB 3 gigabit adapter carries VLANs 10 and 20 tagged, end devices untagged; OpenWRT does inter-VLAN routing and NAT.
-- **Firewall:** separate zones per VLAN. The servers VLAN is isolated from the router and from end devices, with exceptions opened only for troubleshooting.
+- **Firewall:** separate zones per VLAN. The servers VLAN can't reach end devices, and can reach the router only for DNS and DHCP.
 - **Throughput:** iperf3 measured about 950 Mbit/s router-to-server and laptop-to-server, so the single-link design is not a bottleneck on gigabit.
 - **Wi-Fi:** provided by a dedicated access point on the end-devices VLAN 
 
@@ -115,7 +125,8 @@ Runs on Debian 13 with Docker Compose. Each stack has its own compose file and a
 | Vaultwarden | Self-hosted password manager |
 | Homepage | Dashboard linking all services |
 | Portainer | Container management across both nodes |
-| Crowdsec + Friewall Bouncer | Security engine to detect threats and block malicious IPs with a firewall bouncer |
+| Arcane (manager) | Image vulnerability scanning and patching for both nodes |
+| Crowdsec + Firewall Bouncer | Security engine to detect threats and block malicious IPs with a firewall bouncer |
 | Diun | Notifies when container images can be updated |
 | Tailscale | Remote access |
 
@@ -129,6 +140,7 @@ Runs on Debian 13 with Podman (Podman Compose) (see [`monitoring-node/`](monitor
 | Grafana | Dashboards |
 | Uptime Kuma | Service uptime checks and alerts |
 | Node exporter | Metrics collection of both nodes for Grafana |
+| Arcane (agent) | Lets the manager on the media node scan and patch images here |
 | Crowdsec Firewall Bouncer | Not a container but a systemd service to implement into the crowdsec container on the media node |
 | Minecraft Server | Run on demand (I don't play as much anymore) |
 | Tailscale | Remote access |
@@ -138,6 +150,8 @@ Runs on Debian 13 with Podman (Podman Compose) (see [`monitoring-node/`](monitor
 ## Lessons Learned
 
 - **Config before cable.** Plugging the OpenWRT router into the switch while it still used the Verizon router's default IP caused an address conflict and took down the household network for about 10 minutes. I now verify addressing and DHCP settings on an isolated port before connecting anything to the live network.
+- **Removing beats patching.** Switching to a smaller image and deleting unused ones did most of the work in cutting vulnerability findings from 9,075 to 2,444.
+- **A successful patch can still break the service.** Patching packages inside a third-party image left its Chromium and ChromeDriver on different versions. I now test the service after patching, not only the scan result.
 - **USB NICs need care.** The USB 3 Ethernet adapter on the router sometimes negotiates at USB 2 speed until it is fully unplugged and reseated. Verifying link speed with iperf3 after any change catches this.
 - **Containers talk by name, not IP.** Compose networks resolve service names, which avoids breakage when addresses change.
 - **UID mismatches cause permission errors.** Bind-mounted data directories must match the container user's UID/GID.
