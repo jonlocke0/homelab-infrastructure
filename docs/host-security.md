@@ -112,7 +112,7 @@ Passwords, keys, and the Tailscale addresses live in `.env` files that are exclu
  
 Compose files, `.env` files, and container configuration are kept on a LUKS-encrypted USB drive, so losing the drive doesn't expose the credentials on it. The media library isn't included, because the drive is small and the configuration is what I need to rebuild.
  
-I restored every stack from a backup of these files when I [moved the media node from MX Linux to Debian 13](server-migration.md). That restore used a copy on an external SSD, because it was faster than the USB drive.
+I restored every stack from a backup of these files when I moved the media node from MX Linux to Debian 13 That restore used a copy on an external SSD, because it was faster than the USB drive.
  
 ## Known limitations
  
